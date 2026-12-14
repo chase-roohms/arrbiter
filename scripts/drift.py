@@ -81,14 +81,34 @@ def credentials(container, name):
     return re.search(r"(?m)^api_key = (\w+)", read(path))[1]
 
 
+def registry(name, *cmd, timeout):
+    # These are idempotent image operations. Never retry a probe or submit a write twice.
+    for attempt in range(1, 4):
+        try:
+            return docker(*cmd, timeout=timeout)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+            # Docker diagnostics may contain registry credentials or signed URLs.
+            reason = "timeout"
+            if isinstance(exc, subprocess.CalledProcessError):
+                status = re.search(r"\b(?:4|5)\d{2}\b", exc.stderr or "")
+                reason = f"registry status {status[0]}" if status else f"exit {exc.returncode}"
+            print(f"{name}: {cmd[0]} attempt {attempt}/3 failed ({reason})", file=sys.stderr)
+            if attempt == 3:
+                raise
+            time.sleep(3**attempt + secrets.randbelow(3))
+
+
 def resolve(name):
     repo = "ghcr.io/seerr-team/seerr" if name == "seerr" else "ghcr.io/linuxserver/" + name
     # Resolve latest on every run. A local or restored layer cache never selects the version.
-    manifest = docker("buildx", "imagetools", "inspect", repo + ":latest")
-    digest = re.search(r"(?m)^Digest:\s+(sha256:[a-f0-9]{64})", manifest)[1]
+    manifest = registry(name, "buildx", "imagetools", "inspect", repo + ":latest", timeout=45)
+    match = re.search(r"(?m)^Digest:\s+(sha256:[a-f0-9]{64})\s*$", manifest)
+    if not match:
+        raise RuntimeError("Missing image digest in registry manifest")
+    digest = match[1]
     ref = repo + "@" + digest
     print(f"{name}: latest = {ref}", flush=True)
-    docker("pull", ref, timeout=450)
+    registry(name, "pull", ref, timeout=240)
     return ref
 
 

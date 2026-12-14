@@ -18,7 +18,7 @@ The fast suite runs without service credentials. It tests discovery, request val
 
 ## Live API drift checks
 
-Run `python3 scripts/drift.py sonarr seerr` to check just those two services. The script resolves each upstream `latest` manifest at run time, pulls it by digest and records the results in `drift-results/images.json`. Docker reuses local layers. On hosted runners, CI restores saved images, loads them into Docker and saves new archives when the digest set changes. A registry failure fails the check.
+Run `python3 scripts/drift.py sonarr seerr` to check just those two services. The script resolves each upstream `latest` manifest at run time, pulls it by digest and records the results in `drift-results/images.json`. Docker reuses local layers. On hosted runners, CI restores saved images, loads them into Docker and saves new archives when the digest set changes. Manifest lookups and image pulls get up to three attempts with backoff. Persistent registry failures fail the check. Probe operations run once.
 
 Every fixture gets a fresh internal Docker network. Probes share only the fixture’s network namespace. They use disposable credentials, no published service ports and no host data mounts. Seerr receives a local test user, request and issue. Plex runs unclaimed with an empty library. Probes exercise reads and approved writes such as tag round trips and queue state changes. Teardown removes containers, anonymous volumes and networks. Allow several GB for the images. Use an isolated development machine or a disposable CI runner.
 
