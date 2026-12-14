@@ -1,0 +1,138 @@
+import json
+import os
+import sys
+
+import httpx
+import pytest
+from conftest import env_for
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+from starlette.testclient import TestClient
+
+from arrbiter import cli
+from arrbiter.config import load
+from arrbiter.server import http_app
+
+ENV = env_for("sonarr")
+AUTH = {
+    "Authorization": "Bearer " + ENV["ARRBITER_TOKEN"],
+    "Accept": "application/json, text/event-stream",
+}
+
+
+def body(method="tools/list", **params):
+    return {"jsonrpc": "2.0", "method": method, "id": 1, "params": params}
+
+
+def session(env=ENV, handler=lambda req: httpx.Response(200, json=[{"id": 4, "label": "ok"}])):
+    return TestClient(
+        http_app(load(env), httpx.MockTransport(handler)), base_url="http://localhost:8000"
+    )
+
+
+def rpc(client, method="tools/list", **params):
+    response = client.post("/mcp", headers=AUTH, json=body(method, **params))
+    assert response.status_code == 200
+    return response.json()["result"]
+
+
+@pytest.mark.parametrize("method", ["GET", "POST", "DELETE"])
+def test_bearer(method):
+    with session() as client:
+        for value in ("", "Basic user", "Bearer bad"):
+            r = client.request(method, "/mcp", headers={"Authorization": value})
+            assert r.status_code == 401 and "Bearer" in r.headers["www-authenticate"]
+        assert client.request(method, "/mcp?token=" + ENV["ARRBITER_TOKEN"]).status_code == 401
+
+
+def test_boundaries():
+    with session() as client:
+        assert client.get("/healthz").text == "ok"
+        assert client.get("/mcp/").status_code == 404
+        for field, value in [("Origin", "https://unknown.invalid"), ("Host", "unknown.invalid")]:
+            r = client.post("/mcp", headers={**AUTH, field: value}, json=body())
+            assert r.status_code in (400, 403, 421)
+        duplicate = [*AUTH.items(), ("Authorization", AUTH["Authorization"])]
+        assert client.post("/mcp", headers=duplicate, json=body()).status_code == 401
+        assert client.post("/mcp", headers=AUTH, json=body(data="x" * 65536)).status_code == 413
+
+
+def test_mcp_protocol():
+    with session() as client:
+        init = rpc(
+            client,
+            "initialize",
+            protocolVersion="2025-06-18",
+            capabilities={},
+            clientInfo={"name": "test", "version": "1"},
+        )
+        assert init["serverInfo"]["name"] == "arrbiter"
+        tools = rpc(client)["tools"]
+        assert all(t["annotations"]["readOnlyHint"] for t in tools)
+        assert all(t["inputSchema"]["additionalProperties"] is False for t in tools)
+        assert not any("create_tag" in t["name"] for t in tools)
+        result = rpc(client, "tools/call", name="sonarr_tags", arguments={})
+        assert json.loads(result["content"][0]["text"]) == [{"id": 4, "label": "ok"}]
+        assert rpc(client, "tools/call", name="sonarr_create_tag", arguments={"label": "no"})[
+            "isError"
+        ]
+
+
+def test_confirmation_over_http():
+    calls = []
+
+    def upstream(request):
+        calls.append(request)
+        return httpx.Response(200, json={"label": "test", "id": 3})
+
+    with session(
+        {**ENV, "ARRBITER_WRITES": "sonarr", "ARRBITER_APPROVAL": "client"}, upstream
+    ) as client:
+        props = rpc(client, "tools/call", name="sonarr_create_tag", arguments={"label": "test"})
+        data = json.loads(props["content"][0]["text"])
+        assert data["state"] == "pending" and not calls
+        inputs = {"request_id": data["request_id"]}
+        outcome = rpc(client, "tools/call", name="arrbiter_confirm", arguments=inputs)
+        assert not outcome["isError"] and len(calls) == 1
+        assert rpc(client, "tools/call", name="arrbiter_confirm", arguments=inputs)["isError"]
+        assert len(calls) == 1
+
+
+def test_no_upstream_secrets_in_errors():
+    def handler(request):
+        return httpx.Response(401, text="private upstream error")
+
+    with session(ENV, handler) as client:
+        result = rpc(client, "tools/call", name="sonarr_tags", arguments={})
+        assert result["isError"] and "401" in str(result) and "private" not in str(result)
+
+
+async def test_stdio():
+    params = StdioServerParameters(
+        command=sys.executable, args=["-m", "arrbiter.cli", "stdio"], env=env_for("plex")
+    )
+    async with stdio_client(params) as (rd, wr), ClientSession(rd, wr) as s:
+        await s.initialize()
+        assert all(t.name.startswith("plex_") for t in (await s.list_tools()).tools)
+        assert (await s.call_tool("plex_scan", {"section_id": 1})).isError
+
+
+def test_cli(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["arrbiter", "tools"])
+    monkeypatch.setattr(os, "environ", env_for("seerr"))
+    cli.main()
+    assert "seerr_requests read" in capsys.readouterr().out
+    for command in (["serve"], ["approve", "bad"]):
+        monkeypatch.setattr(sys, "argv", ["arrbiter", *command])
+        monkeypatch.setattr(os, "environ", {})
+        with pytest.raises(SystemExit):
+            cli.main()
+
+
+def test_cli_serve(monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["arrbiter", "serve", "--port", "8080"])
+    monkeypatch.setattr(os, "environ", env_for("sonarr"))
+    seen = []
+    monkeypatch.setattr(cli.uvicorn, "run", lambda app, **kw: seen.append(kw))
+    cli.main()
+    assert seen[0]["port"] == 8080 and not seen[0]["access_log"]

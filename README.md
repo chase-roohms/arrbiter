@@ -1,0 +1,107 @@
+# Arrbiter
+
+[![CI](https://github.com/chase-roohms/arrbiter/actions/workflows/ci.yml/badge.svg)](https://github.com/chase-roohms/arrbiter/actions/workflows/ci.yml) [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [Container image](https://github.com/chase-roohms/arrbiter/pkgs/container/arrbiter) · [Tool reference](docs/tools.md) · [Testing and API drift](CONTRIBUTING.md)
+
+Arrbiter is a Model Context Protocol server for a media stack. Ask a client to find a movie across services, explain a stalled import or check what’s playing. When you want to change something, review the proposed operation and its exact arguments before it runs.
+
+One container serves any combination of the nine integrations. Each integration starts **read-only** and appears only when it has a URL and credentials. There’s no database to maintain. Use Streamable HTTP with a dedicated bearer token or run locally over stdio.
+
+## Quick start
+
+Requires Docker with Compose. The image supports Linux on amd64 and arm64.
+
+```sh
+git clone https://github.com/chase-roohms/arrbiter.git
+cd arrbiter
+umask 077
+cp .env.example .env
+openssl rand -hex 32
+```
+
+Put the generated value in `ARRBITER_TOKEN` in `.env`. Add at least one service. For example, if Sonarr is listening on the Docker host, set these two variables using its real API key.
+
+```dotenv
+SONARR_URL=http://host.docker.internal:8989
+SONARR_API_KEY=replace-with-your-sonarr-key
+```
+
+```sh
+docker compose pull
+docker compose up -d --wait
+docker compose exec arrbiter arrbiter tools
+curl -fsS http://127.0.0.1:8000/healthz
+```
+
+Set your MCP client’s transport to **Streamable HTTP**, URL to `http://127.0.0.1:8000/mcp` and header to `Authorization: Bearer <ARRBITER_TOKEN>`. Use your client’s secret store. Try “Check Sonarr health and list the five most recent imports.” The health endpoint reports process liveness only. A service tool call tests the upstream credentials.
+
+Compose publishes on loopback. For a remote client, put the endpoint behind HTTPS, add the externally visible hostname to `ARRBITER_HOSTS` and forward the Authorization header. Use an authenticated gateway for clients requiring OAuth. See [security and network boundaries](SECURITY.md).
+
+## Choose your tools
+
+Use the service base URL, including any reverse proxy path prefix. Arrbiter appends the API path. A service in a Docker network can use a hostname like `http://sonarr:8989` when Arrbiter joins that same network. Inside a container, `localhost` refers to the container itself.
+
+| Integration | Base URL variable | Credential | Examples of available operations |
+| --- | --- | --- | --- |
+| Sonarr | `SONARR_URL` | `SONARR_API_KEY` | Find missing episodes, monitor seasons’ episodes, add series, manage tags and imports |
+| Radarr | `RADARR_URL` | `RADARR_API_KEY` | Check release dates, add movies, edit quality profiles on titles, rescan |
+| Seerr | `SEERR_URL` | `SEERR_API_KEY` | Search, file requests, approve or decline requests, resolve issues |
+| Tautulli | `TAUTULLI_URL` | `TAUTULLI_API_KEY` | Inspect streams and history, refresh data, end a session |
+| Plex | `PLEX_URL` | `PLEX_TOKEN` | Browse sections, scan a library, rate items, mark watched, create playlists |
+| Bazarr | `BAZARR_URL` | `BAZARR_API_KEY` | Find missing subtitles, set language profiles, run tasks |
+| Prowlarr | `PROWLARR_URL` | `PROWLARR_API_KEY` | Search indexers, inspect failures, change priority, sync |
+| qBittorrent | `QBITTORRENT_URL` | `QBITTORRENT_API_KEY` or `QBITTORRENT_USERNAME` and `QBITTORRENT_PASSWORD` | Inspect queues, add a hash, control torrents, change limits and labels |
+| SABnzbd | `SABNZBD_URL` | `SABNZBD_API_KEY` | Check jobs and history, pause, resume, retry, change categories and speed |
+
+Use qBittorrent 5+ for start and stop. Use username and password on versions without API key support. A secret can also come from a mounted file, for example `PLEX_TOKEN_FILE=/run/secrets/plex`. Configure either the value or its file. Make the file readable by UID 10001.
+
+`stack_find` combines at least two of Sonarr, Radarr, Plex and Seerr. `stack_queues` compares at least two of Sonarr, Radarr, qBittorrent and SABnzbd. Individual tools keep their service prefix and return selected fields. External catalog searches may contact metadata providers or indexers through your service.
+
+For a smaller tool list, set an exact allowlist. This example exposes just three tools.
+
+```dotenv
+ARRBITER_TOOLS=sonarr_queue,radarr_queue,stack_queues
+```
+
+Include the component tools for combined searches. Invalid names and unavailable tools fail startup. Run `docker compose up -d --wait` after changing configuration and refresh your client’s tool list. For separate assistant roles, run separate instances with distinct tokens and allowlists.
+
+## Approve a change
+
+1. Opt in by service, for example `ARRBITER_WRITES=sonarr,radarr`. Narrow further with `ARRBITER_TOOLS` if desired. Restart with `docker compose up -d --wait`.
+2. Ask for a change such as “Create the Sonarr tag weekend.” A write tool returns a pending request ID, the normalized arguments, and the remaining review time. No change has been sent upstream.
+3. Review it in the container. Substitute the actual request ID. Approval shows the proposal again and requires typing `approve`.
+
+```sh
+docker compose exec arrbiter arrbiter pending
+docker compose exec arrbiter arrbiter show REQUEST_ID
+docker compose exec arrbiter arrbiter approve REQUEST_ID
+# To decline a pending proposal instead
+docker compose exec arrbiter arrbiter reject REQUEST_ID
+```
+
+The default `operator` mode keeps approval off the MCP interface. The client can check `arrbiter_status`. The optional `ARRBITER_APPROVAL=client` adds `arrbiter_confirm` and `arrbiter_cancel`. **Only enable client mode if your MCP host enforces human approval of the specific proposal.** Any bearer holder can confirm in this mode.
+
+A proposal expires after five minutes. Approval consumes the ID before the upstream call. If the result is uncertain, check upstream state before proposing another change. Submitted operations such as scans can continue in the service. Restarting discards pending requests. Run one process per instance.
+
+## Other deployment options
+
+Pin a release with `ARRBITER_IMAGE=ghcr.io/chase-roohms/arrbiter:0.1.0` in `.env`. `latest` tracks releases. `edge` tracks tested pushes to main. For stdio, give the MCP host a command like the following with an absolute path to a private env file containing just the required services and policies.
+
+```sh
+docker run --rm -i --env-file /absolute/path/to/arrbiter.env ghcr.io/chase-roohms/arrbiter:latest stdio
+```
+
+Stdio uses local process access. It doesn’t require an HTTP token. For operator approval, give the running container a unique name and use `docker exec -it NAME arrbiter approve REQUEST_ID`.
+
+| Optional setting | Default | Effect |
+| --- | --- | --- |
+| `ARRBITER_HOSTS` | Loopback names and `arrbiter` in Compose | Comma-separated HTTP hostnames without ports |
+| `ARRBITER_BIND`, `ARRBITER_PORT` | `127.0.0.1`, `8000` | Compose host-side address and port |
+| `ARRBITER_TIMEOUT` | `20` | Per-request timeout in seconds, 1–120 |
+| `ARRBITER_TTL` | `300` | Proposal lifetime in seconds, 30–900 |
+| `ARRBITER_SOCKET` | `/tmp/arrbiter/operator.sock` | Local operator socket in a private directory |
+
+See the [complete tool list](docs/tools.md) for arguments and write boundaries. Arrbiter exposes typed operations. It has no general-purpose HTTP or shell tool. Each instance supports one endpoint per service.
+
+## License
+
+[MIT](LICENSE)

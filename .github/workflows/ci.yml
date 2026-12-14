@@ -1,0 +1,142 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  schedule:
+    - cron: '23 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: Python ${{ matrix.python }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.12', '3.13', '3.14']
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.13.5'
+          enable-cache: true
+          cache-suffix: ${{ matrix.python }}
+      - run: uv sync --locked
+      - run: uv run --locked ruff check . && uv run --locked ruff format --check .
+      - run: uv run --locked pytest --cov=arrbiter --cov-report=term-missing
+      - run: uv run --locked python scripts/catalog.py && git diff --exit-code docs/tools.md
+      - run: docker compose --env-file .env.example config --no-env-resolution --quiet
+
+  drift:
+    name: Live contracts · ${{ matrix.group }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: managers
+            services: sonarr radarr prowlarr
+          - group: media
+            services: plex seerr tautulli
+          - group: clients
+            services: bazarr qbittorrent sabnzbd
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -t arrbiter:test .
+      - run: python3 scripts/smoke.py arrbiter:test
+      - name: Restore previous fixture layers
+        id: restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/fixture-cache
+          key: fixtures-v1-${{ runner.arch }}-${{ matrix.group }}-latest
+          restore-keys: |
+            fixtures-v1-${{ runner.arch }}-${{ matrix.group }}-
+      - name: Import cached images
+        run: |
+          for archive in "$RUNNER_TEMP"/fixture-cache/*.tar; do
+            if [ -f "$archive" ]; then docker load -i "$archive"; fi
+          done
+      - name: Resolve latest manifests and test isolated services
+        id: drift
+        env:
+          SERVICES: ${{ matrix.services }}
+        run: python3 scripts/drift.py --cache "$RUNNER_TEMP/fixture-cache" --jobs 2 $SERVICES
+      - name: Save updated layers by digest
+        if: github.event_name != 'pull_request' && steps.restore.outputs.cache-matched-key != format('fixtures-v1-{0}-{1}-{2}', runner.arch, matrix.group, steps.drift.outputs.digest)
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/fixture-cache
+          key: fixtures-v1-${{ runner.arch }}-${{ matrix.group }}-${{ steps.drift.outputs.digest }}
+      - name: Upload upstream digest report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: drift-${{ matrix.group }}
+          path: drift-results/images.json
+          retention-days: 14
+          if-no-files-found: ignore
+
+  publish:
+    name: Publish image
+    needs: [test, drift]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Select image tags
+        id: image
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')
+          echo "tags<<EOF" >> "$GITHUB_OUTPUT"
+          echo "$image:sha-$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            [[ "$GITHUB_REF_NAME" = "v$version" && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            echo "$image:$version" >> "$GITHUB_OUTPUT"
+            echo "$image:latest" >> "$GITHUB_OUTPUT"
+          else
+            echo "$image:edge" >> "$GITHUB_OUTPUT"
+          fi
+          echo "EOF" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.image.outputs.tags }}
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

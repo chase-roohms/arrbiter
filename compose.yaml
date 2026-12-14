@@ -1,0 +1,18 @@
+services:
+  arrbiter:
+    image: ${ARRBITER_IMAGE:-ghcr.io/chase-roohms/arrbiter:latest}
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env
+    ports:
+      - "${ARRBITER_BIND:-127.0.0.1}:${ARRBITER_PORT:-8000}:8000"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
