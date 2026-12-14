@@ -109,8 +109,8 @@ def load(env=None, *, http=True):
     if writes - endpoints.keys():
         raise ValueError("ARRCHIMEDES_WRITES must list only configured services")
     approval = env.get("ARRCHIMEDES_APPROVAL", "operator")
-    if approval not in ("operator", "client"):
-        raise ValueError("ARRCHIMEDES_APPROVAL must be operator or client")
+    if approval not in ("operator", "client", "host"):
+        raise ValueError("ARRCHIMEDES_APPROVAL must be operator, client or host")
     hosts = csv("ARRCHIMEDES_HOSTS", "localhost,127.0.0.1,[::1]")
     if not hosts or "*" in "".join(hosts):
         raise ValueError("ARRCHIMEDES_HOSTS must contain explicit hostnames")

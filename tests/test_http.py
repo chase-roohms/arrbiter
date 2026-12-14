@@ -98,6 +98,80 @@ def test_confirmation_over_http():
         assert len(calls) == 1
 
 
+def test_host_policy_executes_only_selected_valid_authenticated_writes(tmp_path):
+    calls = []
+    socket = tmp_path / "operator.sock"
+
+    def upstream(request):
+        calls.append(request)
+        return httpx2.Response(201, json={"label": "test", "id": 3})
+
+    env = {
+        **env_for("sonarr", "radarr"),
+        "ARRCHIMEDES_WRITES": "sonarr",
+        "ARRCHIMEDES_APPROVAL": "host",
+        "ARRCHIMEDES_SOCKET": str(socket),
+        "ARRCHIMEDES_TOOLS": "sonarr_create_tag,sonarr_delete_tag,radarr_tags",
+    }
+    with session(env, upstream) as client:
+        assert not socket.exists()
+        info = rpc(
+            client,
+            "initialize",
+            protocolVersion="2025-06-18",
+            capabilities={},
+            clientInfo={"name": "test", "version": "1"},
+        )
+        assert "Writes execute immediately" in info["instructions"]
+        assert "pending" not in info["instructions"]
+        tools = {t["name"]: t for t in rpc(client)["tools"]}
+        assert set(tools) == set(env["ARRCHIMEDES_TOOLS"].split(","))
+        assert tools["radarr_tags"]["annotations"]["readOnlyHint"]
+        assert not tools["sonarr_create_tag"]["annotations"]["readOnlyHint"]
+        assert not tools["sonarr_create_tag"]["annotations"]["idempotentHint"]
+        assert tools["sonarr_delete_tag"]["annotations"]["destructiveHint"]
+        assert "immediately" in tools["sonarr_delete_tag"]["description"]
+        create = {"name": "sonarr_create_tag", "arguments": {"label": "test"}}
+        assert client.post("/mcp", json=body("tools/call", **create)).status_code == 401
+        for name, args in [
+            ("radarr_create_tag", {"label": "test"}),
+            ("sonarr_create_tag", {"label": "test", "approved": True}),
+            ("sonarr_delete_tag", {"tag_id": -1}),
+            ("sonarr_edit", {"media_id": 1, "monitored": False}),
+            ("arrchimedes_confirm", {"request_id": "a" * 32}),
+        ]:
+            assert rpc(client, "tools/call", name=name, arguments=args)["isError"]
+        assert not calls
+        outcome = rpc(client, "tools/call", **create)
+        assert not outcome["isError"]
+        assert json.loads(outcome["content"][0]["text"]) == {"id": 3, "label": "test"}
+        assert len(calls) == 1 and calls[0].method == "POST"
+        assert json.loads(calls[0].content) == {"label": "test"}
+
+
+def test_host_policy_alone_grants_no_writes():
+    with session({**ENV, "ARRCHIMEDES_APPROVAL": "host"}) as client:
+        assert all(t["annotations"]["readOnlyHint"] for t in rpc(client)["tools"])
+        assert rpc(client, "tools/call", name="sonarr_create_tag", arguments={"label": "test"})[
+            "isError"
+        ]
+
+
+def test_host_does_not_retry_uncertain_writes():
+    calls = []
+
+    def upstream(request):
+        calls.append(request)
+        return httpx2.Response(502)
+
+    with session(
+        {**ENV, "ARRCHIMEDES_WRITES": "sonarr", "ARRCHIMEDES_APPROVAL": "host"}, upstream
+    ) as client:
+        result = rpc(client, "tools/call", name="sonarr_create_tag", arguments={"label": "test"})
+        assert result["isError"] and "502" in str(result)
+        assert len(calls) == 1
+
+
 def test_no_upstream_secrets_in_errors():
     def handler(request):
         return httpx2.Response(401, text="private upstream error")

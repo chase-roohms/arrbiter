@@ -1,4 +1,4 @@
-"""Short-lived write proposals. Only the owner socket can approve in operator mode."""
+"""Use the host's policy or stage short-lived proposals for explicit approval."""
 
 import asyncio
 import json
@@ -96,12 +96,12 @@ class Gate:
         if not action:
             raise Problem("Tool unavailable")
         args = action.parse(inputs)
-        if action.write:
+        if action.write and self.policy != "host":
             return self.stage(name, args)
         return await self.catalog.execute(action, args)
 
     def controls(self):
-        if not self.enabled:
+        if not self.enabled or self.policy == "host":
             return {}
         ops = {"arrchimedes_status": "Inspect a proposed write or check its outcome."}
         if self.policy == "client":

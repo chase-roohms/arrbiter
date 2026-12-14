@@ -8,4 +8,6 @@ Keep env files private. Prefer mounted secrets on shared machines. Protect proxy
 
 Treat titles, filenames and upstream messages as untrusted data. Verify target IDs, flags and consequences before approval. Searches can send terms to third parties. Some commands trigger downloads and some deletes can remove data. Operator mode requires access to a local Unix socket owned by the server process. Keep that socket, the container and Docker administration access separate from the MCP client. Never mount the Docker socket into Arrchimedes. Client approval mode allows anyone with the bearer token to both propose and approve changes.
 
+Host mode skips the proposal queue and executes each enabled write when called. The host is responsible for deciding which calls require confirmation. Tool annotations describe side effects and carry no proof of approval. Clients with direct HTTP or stdio access can use every enabled operation without a prompt. Protect gateway keys too. Keep hosts with different trust levels on separate instances and refresh cached tools after a policy change.
+
 Please use [private vulnerability reporting](https://github.com/chase-roohms/arrchimedes/security/advisories/new) for sensitive issues. Include a reproduction using dummy values and the affected version. Keep tokens, real service URLs, viewing history and unsanitized logs out of reports.

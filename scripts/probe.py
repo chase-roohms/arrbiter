@@ -23,6 +23,24 @@ def setup(name, env):
         env["SABNZBD_INBOX"] = str(inbox)
 
 
+async def check_host_approval(env):
+    """Exercise a direct write and its cleanup against a disposable Sonarr."""
+    settings = load(
+        {**env, "ARRCHIMEDES_WRITES": "sonarr", "ARRCHIMEDES_APPROVAL": "host"}, http=False
+    )
+    catalog = build(settings)
+    try:
+        gate = Gate(catalog)
+        assert not gate.controls()
+        tag = await gate.call("sonarr_create_tag", {"label": "arrchimedes-host"})
+        assert tag["label"] == "arrchimedes-host" and tag in await gate.call("sonarr_tags", {})
+        await gate.call("sonarr_delete_tag", {"tag_id": tag["id"]})
+        assert tag not in await gate.call("sonarr_tags", {})
+        print("sonarr host write and cleanup verified", flush=True)
+    finally:
+        await catalog.close()
+
+
 async def probe(name, env):
     setup(name, env)
     catalog = build(
@@ -56,6 +74,8 @@ async def probe(name, env):
             assert tag["label"] == "arrchimedes-test" and tag in await call("tags")
             await call("delete_tag", tag_id=tag["id"])
             assert tag not in await call("tags")
+            if name == "sonarr":
+                await check_host_approval(env)
         elif name == "seerr":
             assert (await call("request_counts"))["total"] == 1
             assert (await call("requests", titles=False))["items"][0]["tmdbId"] == 123

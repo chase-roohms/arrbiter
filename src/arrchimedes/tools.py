@@ -94,9 +94,16 @@ class Catalog:
                 model = create_model(
                     key, __config__=ConfigDict(extra="forbid", strict=True), **fields
                 )
+                effect = ""
+                if write:
+                    effect = (
+                        " Executes immediately when called."
+                        if self.settings.approval == "host"
+                        else " Stages a change for approval."
+                    )
                 tool = Tool(
                     name=key,
-                    description=description + (" Stages a change for approval." if write else ""),
+                    description=description + effect,
                     input_schema=model.model_json_schema(),
                     annotations=ToolAnnotations(
                         read_only_hint=not write,
