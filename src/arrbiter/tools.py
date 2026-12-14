@@ -97,12 +97,12 @@ class Catalog:
                 tool = Tool(
                     name=key,
                     description=description + (" Stages a change for approval." if write else ""),
-                    inputSchema=model.model_json_schema(),
+                    input_schema=model.model_json_schema(),
                     annotations=ToolAnnotations(
-                        readOnlyHint=not write,
-                        destructiveHint=destructive,
-                        idempotentHint=not write,
-                        openWorldHint=True,
+                        read_only_hint=not write,
+                        destructive_hint=destructive,
+                        idempotent_hint=not write,
+                        open_world_hint=True,
                     ),
                 )
                 self.actions[key] = Action(tool, model, handler, write)

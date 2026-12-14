@@ -1,4 +1,4 @@
-import httpx
+import httpx2
 import pytest
 
 from arrbiter.config import SERVICES, load
@@ -28,6 +28,6 @@ async def all_tools(env):
         return responses.pop(0)
 
     env["ARRBITER_WRITES"] = ",".join(SERVICES)
-    catalog = build(load(env), httpx.MockTransport(upstream))
+    catalog = build(load(env), httpx2.MockTransport(upstream))
     yield catalog, requests, responses
     await catalog.close()

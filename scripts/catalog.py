@@ -32,12 +32,12 @@ async def render():
             ]
         )
         for t in group:
-            schema = t.inputSchema
+            schema = t.input_schema
             args = ", ".join(
                 f"`{a}`" + ("" if a in schema.get("required", []) else "?")
                 for a in schema["properties"]
             )
-            access = "Read" if t.annotations.readOnlyHint else "Write"
+            access = "Read" if t.annotations.read_only_hint else "Write"
             desc = t.description.removesuffix(" Stages a change for approval.")
             lines.append(f"| `{t.name}` | {access} | {args or '—'} | {desc} |")
         lines.append("")

@@ -4,7 +4,7 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
-import httpx
+import httpx2
 import pytest
 from conftest import env_for
 
@@ -20,10 +20,10 @@ async def gate(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
 
     def mock(request):
-        return httpx.Response(200, json={"label": "ok", "id": 4})
+        return httpx2.Response(200, json={"label": "ok", "id": 4})
 
     env = {**env_for("sonarr"), "ARRBITER_WRITES": "sonarr", "ARRBITER_SOCKET": "s"}
-    catalog = build(load(env), httpx.MockTransport(mock))
+    catalog = build(load(env), httpx2.MockTransport(mock))
     yield Gate(catalog)
     await catalog.close()
 
@@ -73,7 +73,7 @@ async def test_no_retry_on_ambiguous_error(all_tools):
     catalog, requests, responses = all_tools
     gate = Gate(catalog)
     rid = (await stage(gate))["request_id"]
-    responses.append(httpx.Response(502, text="bad"))
+    responses.append(httpx2.Response(502, text="bad"))
     with pytest.raises(Problem, match="HTTP 502"):
         await gate.decide(rid, True)
     assert (await gate.call("arrbiter_status", {"request_id": rid}))["state"] == "outcome unknown"

@@ -46,6 +46,10 @@ async def probe(name, env):
             assert (await call("issues"))["items"][0]["status"] == 1
             await call("set_issue", issue_id=1, status="resolved")
             assert (await call("issues"))["items"][0]["status"] == 2
+            await call("set_issue", issue_id=1, status="open")
+            assert (await call("issues"))["items"][0]["status"] == 1
+            await call("manage_request", request_id=1, operation="delete")
+            assert (await call("request_counts"))["total"] == 0
         elif name == "tautulli":
             assert (await call("status"))["version"]
             assert "sessions" in await call("activity")
@@ -91,11 +95,28 @@ async def probe(name, env):
             assert isinstance(await call("torrents"), list)
             await call("manage_tag", operation="create", tag="fixture")
             assert "fixture" in (await call("labels"))["tags"]
+            # Synthetic hash, no tracker, stopped on a network without Internet access.
+            hash_id = "b1" * 20
+            await call("add", info_hash=hash_id)
+            for _ in range(20):
+                rows = await call("torrents")
+                if rows:
+                    break
+                await asyncio.sleep(0.25)
+            assert rows[0]["hash"] == hash_id and rows[0]["state"].startswith(("stopped", "paused"))
+            await call("label", torrent_hash=hash_id, operation="addTags", label="fixture")
+            assert "fixture" in (await call("torrents"))[0]["tags"]
+            await call("control", torrent_hash=hash_id, operation="stop")
+            await call("speed", direction="download", bytes_per_second=102400)
+            assert (await call("transfer"))["dl_rate_limit"] == 102400
+            await call("delete", torrent_hash=hash_id)
+            assert not await call("torrents")
             await call("manage_tag", operation="delete", tag="fixture")
             assert "fixture" not in (await call("labels"))["tags"]
         elif name == "sabnzbd":
             assert (await call("info"))["version"]
             assert "items" in await call("history")
+            await call("speed", percent=90)
             for op in ("pause", "resume"):
                 await call("pause", operation=op)
                 assert (await call("queue"))["paused"] == (op == "pause")

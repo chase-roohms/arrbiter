@@ -37,8 +37,8 @@ def main():
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args()
-    logging.getLogger("httpx").setLevel(logging.WARNING)
-    logging.getLogger("httpcore").setLevel(logging.WARNING)
+    logging.getLogger("httpx2").setLevel(logging.WARNING)
+    logging.getLogger("httpcore2").setLevel(logging.WARNING)
     if args.command in {"pending", "approve", "reject", "show"}:
         rid = args.request_id or "-"
         if args.command != "pending" and (
@@ -70,7 +70,7 @@ def main():
         else:
             catalog = build(settings)
             for tool in definitions(Gate(catalog)):
-                print(tool.name, "read" if tool.annotations.readOnlyHint else "write")
+                print(tool.name, "read" if tool.annotations.read_only_hint else "write")
             asyncio.run(catalog.close())
     except ValueError as exc:
         parser.error(str(exc))

@@ -4,7 +4,7 @@ import asyncio
 import json
 from urllib.parse import urlsplit
 
-import httpx
+import httpx2
 
 from .config import Endpoint
 
@@ -35,12 +35,12 @@ class Client:
                 headers["Authorization"] = "Bearer " + endpoint.key
         elif name != "sabnzbd":
             headers["X-Api-Key"] = endpoint.key
-        self.http = httpx.AsyncClient(
+        self.http = httpx2.AsyncClient(
             headers=headers,
             trust_env=False,
             follow_redirects=False,
             timeout=timeout,
-            limits=httpx.Limits(max_connections=8),
+            limits=httpx2.Limits(max_connections=8),
             transport=transport,
         )
 
@@ -86,9 +86,9 @@ class Client:
             if text:
                 return raw.decode().strip()
             obj = json.loads(raw)
-        except httpx.TimeoutException:
+        except httpx2.TimeoutException:
             raise Problem(f"{self.name}: timed out") from None
-        except (httpx.HTTPError, UnicodeError, ValueError):
+        except (httpx2.HTTPError, UnicodeError, ValueError):
             raise Problem(f"{self.name}: connection or response format error") from None
         if self.name == "tautulli":
             env = obj["response"]

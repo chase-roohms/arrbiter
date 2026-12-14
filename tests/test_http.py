@@ -2,7 +2,7 @@ import json
 import os
 import sys
 
-import httpx
+import httpx2
 import pytest
 from conftest import env_for
 from mcp import ClientSession, StdioServerParameters
@@ -24,9 +24,9 @@ def body(method="tools/list", **params):
     return {"jsonrpc": "2.0", "method": method, "id": 1, "params": params}
 
 
-def session(env=ENV, handler=lambda req: httpx.Response(200, json=[{"id": 4, "label": "ok"}])):
+def session(env=ENV, handler=lambda req: httpx2.Response(200, json=[{"id": 4, "label": "ok"}])):
     return TestClient(
-        http_app(load(env), httpx.MockTransport(handler)), base_url="http://localhost:8000"
+        http_app(load(env), httpx2.MockTransport(handler)), base_url="http://localhost:8000"
     )
 
 
@@ -83,7 +83,7 @@ def test_confirmation_over_http():
 
     def upstream(request):
         calls.append(request)
-        return httpx.Response(200, json={"label": "test", "id": 3})
+        return httpx2.Response(200, json={"label": "test", "id": 3})
 
     with session(
         {**ENV, "ARRBITER_WRITES": "sonarr", "ARRBITER_APPROVAL": "client"}, upstream
@@ -100,7 +100,7 @@ def test_confirmation_over_http():
 
 def test_no_upstream_secrets_in_errors():
     def handler(request):
-        return httpx.Response(401, text="private upstream error")
+        return httpx2.Response(401, text="private upstream error")
 
     with session(ENV, handler) as client:
         result = rpc(client, "tools/call", name="sonarr_tags", arguments={})
@@ -114,7 +114,7 @@ async def test_stdio():
     async with stdio_client(params) as (rd, wr), ClientSession(rd, wr) as s:
         await s.initialize()
         assert all(t.name.startswith("plex_") for t in (await s.list_tools()).tools)
-        assert (await s.call_tool("plex_scan", {"section_id": 1})).isError
+        assert (await s.call_tool("plex_scan", {"section_id": 1})).is_error
 
 
 def test_cli(monkeypatch, capsys):
@@ -136,3 +136,28 @@ def test_cli_serve(monkeypatch):
     monkeypatch.setattr(cli.uvicorn, "run", lambda app, **kw: seen.append(kw))
     cli.main()
     assert seen[0]["port"] == 8080 and not seen[0]["access_log"]
+
+
+@pytest.mark.parametrize("mode", ["legacy", "auto"])
+async def test_official_streamable_http_client(mode):
+    from mcp import Client
+    from mcp.client.streamable_http import streamable_http_client
+
+    def upstream(request):
+        return httpx2.Response(200, json=[{"id": 1, "label": "blue"}])
+
+    app = http_app(load(ENV), httpx2.MockTransport(upstream))
+    async with (
+        app.router.lifespan_context(app),
+        httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), headers=AUTH) as http,
+        Client(
+            streamable_http_client("http://localhost:8000/mcp", http_client=http),
+            mode=mode,
+            read_timeout_seconds=5,
+        ) as client,
+    ):
+        assert client.server_info.name == "arrbiter"
+        assert client.protocol_version == ("2025-11-25" if mode == "legacy" else "2026-07-28")
+        assert any(t.name == "sonarr_tags" for t in (await client.list_tools()).tools)
+        result = await client.call_tool("sonarr_tags", {})
+        assert json.loads(result.content[0].text)[0]["label"] == "blue"

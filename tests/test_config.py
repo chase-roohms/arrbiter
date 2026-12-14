@@ -12,13 +12,13 @@ async def test_activation(service):
     env = env_for(service)
     single = build(load(env))
     assert all(k.startswith(service + "_") for k in single.actions)
-    assert all(t.annotations.readOnlyHint for t in definitions(Gate(single)))
+    assert all(t.annotations.read_only_hint for t in definitions(Gate(single)))
     assert not any(x.write for x in single.actions.values())
     await single.close()
     env["ARRBITER_WRITES"] = service
     writable = build(load(env))
     assert any(x.write for x in writable.actions.values())
-    assert all(x.tool.annotations.readOnlyHint is not x.write for x in writable.actions.values())
+    assert all(x.tool.annotations.read_only_hint is not x.write for x in writable.actions.values())
     await writable.close()
     del env["ARRBITER_WRITES"]
     del env["PLEX_TOKEN" if service == "plex" else service.upper() + "_API_KEY"]

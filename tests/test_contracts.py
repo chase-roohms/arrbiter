@@ -3,7 +3,7 @@
 import json
 from urllib.parse import parse_qs
 
-import httpx
+import httpx2
 import pytest
 
 from arrbiter.approval import Gate
@@ -263,14 +263,14 @@ case("sabnzbd_speed", {"percent": 10}, ("POST config", {"status": True}))
 
 def response(service, body):
     if body is None:
-        return httpx.Response(204)
+        return httpx2.Response(204)
     if isinstance(body, str):
-        return httpx.Response(200, text=body)
+        return httpx2.Response(200, text=body)
     if service == "tautulli":
         body = {"response": {"result": "success", "data": body}}
     elif service == "plex":
         body = {"MediaContainer": body}
-    return httpx.Response(200, json=body)
+    return httpx2.Response(200, json=body)
 
 
 @pytest.mark.parametrize(("name", "args", "calls"), CASES, ids=[x[0] for x in CASES])
@@ -334,7 +334,7 @@ async def test_stack(all_tools):
         [
             response("plex", {"Hub": [META]}),
             response("radarr", [TITLE]),
-            httpx.Response(503),
+            httpx2.Response(503),
             response("sonarr", [TITLE]),
         ]
     )
