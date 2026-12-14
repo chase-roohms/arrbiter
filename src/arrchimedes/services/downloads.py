@@ -8,7 +8,13 @@ from ..client import Problem
 from ..tools import Limit, Page, Text, page_of, pick
 
 Hash = Annotated[str, Field(pattern="^[0-9a-fA-F]{40}$")]
-Job = Annotated[str, Field(pattern="^SABnzbd_nzo_[a-zA-Z0-9_-]{1,100}$")]
+# Current queues use UUIDs. Older installations keep SABnzbd_nzo_* IDs.
+Job = Annotated[
+    str,
+    Field(
+        pattern="^(SABnzbd_nzo_[a-zA-Z0-9_-]{1,100}|[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12})$"
+    ),
+]
 Label = Annotated[str, Field(pattern="^[a-zA-Z0-9 _-]{1,80}$")]
 Speed = Annotated[int, Field(ge=0, le=2147483647)]
 
@@ -159,7 +165,7 @@ def sabnzbd(catalog):
 
     async def change(mode, **params):
         result = await c.request(method="POST", params={"mode": mode, **params})
-        return pick(result, "status nzo_ids")
+        return pick(result, "status nzo_ids result")
 
     @tool("queue", "Read SABnzbd queue, global pause, speed and remaining time.")
     async def queue(page: Page = 1, limit: Limit = 15):

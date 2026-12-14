@@ -58,7 +58,7 @@ class Client:
                     raise Problem("qbittorrent: login failed")
 
     async def request(
-        self, path="", *, method="GET", params=None, body=None, form=None, text=False
+        self, path="", *, method="GET", params=None, body=None, form=None, files=None, text=False
     ):
         # All paths are constants or validated integer/enum segments.
         if any(c in path for c in ("..", "?", "#", "\\")) or path.startswith("/"):
@@ -71,7 +71,9 @@ class Client:
         try:
             if login:
                 await self._login()
-            async with self.http.stream(method, url, params=params, json=body, data=form) as r:
+            async with self.http.stream(
+                method, url, params=params, json=body, data=form, files=files
+            ) as r:
                 if login and r.status_code == 403:
                     self.http.cookies.clear()
                 if not r.is_success:

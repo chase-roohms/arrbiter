@@ -97,6 +97,8 @@ jobs:
   publish:
     name: Publish image
     needs: [test, drift]
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -113,12 +115,12 @@ jobs:
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')
           echo "tags<<EOF" >> "$GITHUB_OUTPUT"
-          echo "$image:sha-$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             [[ "$GITHUB_REF_NAME" = "v$version" && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
             echo "$image:$version" >> "$GITHUB_OUTPUT"
             echo "$image:latest" >> "$GITHUB_OUTPUT"
           else
+            echo "$image:sha-$GITHUB_SHA" >> "$GITHUB_OUTPUT"
             echo "$image:edge" >> "$GITHUB_OUTPUT"
           fi
           echo "EOF" >> "$GITHUB_OUTPUT"
@@ -129,7 +131,8 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           platforms: linux/amd64,linux/arm64
@@ -140,3 +143,67 @@ jobs:
           sbom: true
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  verify:
+    name: Published image · ${{ matrix.platform }}
+    needs: publish
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: amd64
+            runner: ubuntu-24.04
+          - platform: arm64
+            runner: ubuntu-24.04-arm
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Pull the published digest and verify runtime
+        env:
+          DIGEST: ${{ needs.publish.outputs.digest }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}@$DIGEST"
+          docker pull "$image"
+          test "$(docker image inspect "$image" --format '{{.Architecture}}')" = "$PLATFORM"
+          test "$(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$GITHUB_SHA"
+          python3 scripts/smoke.py "$image"
+
+  release:
+    name: Create GitHub release
+    needs: [publish, verify]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Create release from verified tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DIGEST: ${{ needs.publish.outputs.digest }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then exit 0; fi
+          notes="docs/releases/$GITHUB_REF_NAME.md"
+          if [ -f "$notes" ]; then
+            cp "$notes" "$RUNNER_TEMP/release.md"
+            printf '\nImage digest `%s`\n' "$DIGEST" >> "$RUNNER_TEMP/release.md"
+            args=(--notes-file "$RUNNER_TEMP/release.md")
+          else
+            args=(--generate-notes)
+          fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Arrchimedes $GITHUB_REF_NAME" "${args[@]}"

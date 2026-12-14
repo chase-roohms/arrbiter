@@ -21,19 +21,46 @@ def register(catalog):
         "sabnzbd_queue",
     } & catalog.actions.keys()
 
+    checks = {
+        "sonarr_health",
+        "radarr_health",
+        "prowlarr_health",
+        "seerr_request_counts",
+        "plex_libraries",
+        "tautulli_status",
+        "bazarr_status",
+        "qbittorrent_transfer",
+        "sabnzbd_info",
+    } & catalog.actions.keys()
+
     async def fetch(names, params):
         async def one(key):
             action = catalog.actions[key]
             try:
                 response = await action.invoke(**action.parse(params(key)))
+                if key == "plex_libraries":
+                    return {"sections": len(response)}
+                if key == "sabnzbd_info":
+                    return {"version": response["version"]}
                 if isinstance(response, dict) and "items" in response:
                     response = {**response, "items": response["items"][:5]}
                 return response
             except Problem as exc:
                 return {"error": str(exc)}
+            except Exception:
+                return {"error": "Unexpected upstream response"}
 
         ordered = sorted(names)
         return dict(zip(ordered, await asyncio.gather(*(one(k) for k in ordered)), strict=True))
+
+    if len(checks) >= 2:
+
+        @tool(
+            "status",
+            "Check connected services in parallel. Returns version, health or counts for each allowed service and individual errors.",
+        )
+        async def status():
+            return await fetch(checks, lambda _: {})
 
     if len(lookups) >= 2:
 

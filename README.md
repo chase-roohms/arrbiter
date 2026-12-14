@@ -42,7 +42,7 @@ Use the service base URL, including any reverse proxy path prefix. Arrchimedes a
 
 | Integration | Base URL variable | Credential | Examples of available operations |
 | --- | --- | --- | --- |
-| Sonarr | `SONARR_URL` | `SONARR_API_KEY` | Find missing episodes, monitor seasons’ episodes, add series, manage tags and imports |
+| Sonarr | `SONARR_URL` | `SONARR_API_KEY` | Find missing episodes, monitor individual episodes, add series, manage tags and imports |
 | Radarr | `RADARR_URL` | `RADARR_API_KEY` | Check release dates, add movies, edit quality profiles on titles, rescan |
 | Seerr | `SEERR_URL` | `SEERR_API_KEY` | Search, file requests, approve or decline requests, resolve issues |
 | Tautulli | `TAUTULLI_URL` | `TAUTULLI_API_KEY` | Inspect streams and history, refresh data, end a session |
@@ -52,9 +52,9 @@ Use the service base URL, including any reverse proxy path prefix. Arrchimedes a
 | qBittorrent | `QBITTORRENT_URL` | `QBITTORRENT_API_KEY` or `QBITTORRENT_USERNAME` and `QBITTORRENT_PASSWORD` | Inspect queues, add a hash, control torrents, change limits and labels |
 | SABnzbd | `SABNZBD_URL` | `SABNZBD_API_KEY` | Check jobs and history, pause, resume, retry, change categories and speed |
 
-Use qBittorrent 5+ for start and stop. Use username and password on versions without API key support. A secret can also come from a mounted file, for example `PLEX_TOKEN_FILE=/run/secrets/plex`. Configure either the value or its file. Make the file readable by UID 10001.
+Use qBittorrent 5+ for start and stop. Use username and password for versions before 5.2. A secret can also come from a mounted file, for example `PLEX_TOKEN_FILE=/run/secrets/plex`. Configure either the value or its file. Make the file readable by UID 10001.
 
-`stack_find` combines at least two of Sonarr, Radarr, Plex and Seerr. `stack_queues` compares at least two of Sonarr, Radarr, qBittorrent and SABnzbd. Individual tools keep their service prefix and return selected fields. External catalog searches may contact metadata providers or indexers through your service.
+`stack_status` checks enabled services in parallel and reports failures individually. `stack_find` combines at least two of Sonarr, Radarr, Plex and Seerr. `stack_queues` compares at least two of Sonarr, Radarr, qBittorrent and SABnzbd. Individual tools keep their service prefix and return selected fields. External catalog searches may contact metadata providers or indexers through your service.
 
 For a smaller tool list, set an exact allowlist. This example exposes just three tools.
 
@@ -81,6 +81,21 @@ docker compose exec arrchimedes arrchimedes reject REQUEST_ID
 The default `operator` mode keeps approval off the MCP interface. The client can check `arrchimedes_status`. The optional `ARRCHIMEDES_APPROVAL=client` adds `arrchimedes_confirm` and `arrchimedes_cancel`. **Only enable client mode if your MCP host enforces human approval of the specific proposal.** Any bearer holder can confirm in this mode.
 
 A proposal expires after five minutes. Approval consumes the ID before the upstream call. If the result is uncertain, check upstream state before proposing another change. Submitted operations such as scans can continue in the service. Restarting discards pending requests. Run one process per instance.
+
+### Optional SABnzbd inbox
+
+For reviewed NZB uploads, make a dedicated directory available read-only. Add a `compose.override.yaml` alongside the supplied Compose file.
+
+```yaml
+services:
+  arrchimedes:
+    environment:
+      SABNZBD_INBOX: /inbox
+    volumes:
+      - ./nzb-inbox:/inbox:ro
+```
+
+Create `nzb-inbox` and put only trusted NZB files there. Give UID 10001 read access. `sabnzbd_inbox` lists filenames, sizes and SHA-256 digests. After you opt in to SABnzbd writes, `sabnzbd_add` can submit a file up to 16 MiB. It checks the digest again at approval, skips symlinks and starts jobs paused by default. Other SABnzbd tools work without a mount.
 
 ## Other deployment options
 

@@ -1,5 +1,5 @@
 from ..tools import Catalog
-from . import arr, bazarr, downloads, plex, seerr, stack
+from . import arr, bazarr, downloads, inbox, plex, seerr, stack
 
 
 def build(settings, transport=None):
@@ -16,6 +16,8 @@ def build(settings, transport=None):
                 "qbittorrent": downloads.qbittorrent,
                 "sabnzbd": downloads.sabnzbd,
             }[name](catalog)
+    if settings.inbox is not None and "sabnzbd" in settings.endpoints:
+        inbox.register(catalog)
     stack.register(catalog)
     if not catalog.actions or settings.allowed - catalog.actions.keys():
         raise ValueError("ARRCHIMEDES_TOOLS must name available tools")

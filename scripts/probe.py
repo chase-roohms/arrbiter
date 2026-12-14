@@ -3,13 +3,28 @@
 import asyncio
 import json
 import sys
+from pathlib import Path
 
 from arrchimedes.approval import Gate
 from arrchimedes.config import load
 from arrchimedes.services import build
 
 
+def setup(name, env):
+    if name == "sabnzbd":
+        inbox = Path("/tmp/inbox")
+        inbox.mkdir()
+        (inbox / "fixture.nzb").write_text("""<?xml version="1.0" encoding="UTF-8"?>
+<nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">
+<file poster="fixture@example.invalid" date="1600000000" subject="fixture.txt (1/1)">
+<groups><group>alt.test</group></groups>
+<segments><segment bytes="123456" number="1">sample@example.invalid</segment></segments>
+</file></nzb>""")
+        env["SABNZBD_INBOX"] = str(inbox)
+
+
 async def probe(name, env):
+    setup(name, env)
     catalog = build(
         load({**env, "ARRCHIMEDES_WRITES": name, "ARRCHIMEDES_TIMEOUT": "65"}, http=False)
     )
@@ -119,6 +134,14 @@ async def probe(name, env):
             assert (await call("info"))["version"]
             assert "items" in await call("history")
             await call("speed", percent=90)
+            entry = (await call("inbox"))["items"][0]
+            result = await call("add", filename=entry["filename"], sha256=entry["sha256"])
+            job = result["nzo_ids"][0]
+            rows = (await call("queue"))["items"]
+            assert rows[0]["nzo_id"] == job and rows[0]["status"].lower() == "paused"
+            await call("job", job_id=job, operation="top")
+            await call("job", job_id=job, operation="delete")
+            assert not (await call("queue"))["items"]
             for op in ("pause", "resume"):
                 await call("pause", operation=op)
                 assert (await call("queue"))["paused"] == (op == "pause")

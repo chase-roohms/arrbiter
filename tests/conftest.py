@@ -19,7 +19,9 @@ def env():
 
 
 @pytest.fixture
-async def all_tools(env):
+async def all_tools(env, tmp_path):
+    (tmp_path / "example.nzb").write_bytes(b"sample")
+    env["SABNZBD_INBOX"] = str(tmp_path)
     requests = []
     responses = []
 

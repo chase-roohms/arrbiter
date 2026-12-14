@@ -37,6 +37,7 @@ class Settings:
     timeout: int = 20
     ttl: int = 300
     socket: str = "/tmp/arrchimedes/operator.sock"
+    inbox: Path | None = None
 
 
 def load(env=None, *, http=True):
@@ -81,7 +82,12 @@ def load(env=None, *, http=True):
                 raise ValueError("Use either a qBittorrent API key or username/password")
         if not raw or not (key or (user and password)):
             continue
-        url = urlsplit(raw)
+        try:
+            url = urlsplit(raw)
+            if url.port == 0:
+                raise ValueError
+        except ValueError:
+            raise ValueError(f"Invalid {prefix}_URL host or port") from None
         if (
             url.scheme not in ("http", "https")
             or not url.hostname
@@ -89,7 +95,7 @@ def load(env=None, *, http=True):
             or url.query
             or url.fragment
             or "\\" in raw
-            or any(c.isspace() for c in raw)
+            or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in raw)
         ):
             raise ValueError(
                 f"Invalid {prefix}_URL. Use an HTTP(S) base URL without credentials, query or fragment"
@@ -108,6 +114,16 @@ def load(env=None, *, http=True):
     hosts = csv("ARRCHIMEDES_HOSTS", "localhost,127.0.0.1,[::1]")
     if not hosts or "*" in "".join(hosts):
         raise ValueError("ARRCHIMEDES_HOSTS must contain explicit hostnames")
+    inbox = None
+    if env.get("SABNZBD_INBOX") and "sabnzbd" in endpoints:
+        inbox = Path(env["SABNZBD_INBOX"])
+        if (
+            not inbox.is_absolute()
+            or not inbox.is_dir()
+            or inbox.is_symlink()
+            or not os.access(inbox, os.R_OK | os.X_OK)
+        ):
+            raise ValueError("SABNZBD_INBOX must be an absolute, readable directory")
     return Settings(
         endpoints,
         writes,
@@ -118,4 +134,5 @@ def load(env=None, *, http=True):
         number("ARRCHIMEDES_TIMEOUT", 20, 1, 120),
         number("ARRCHIMEDES_TTL", 300, 30, 900),
         env.get("ARRCHIMEDES_SOCKET", "/tmp/arrchimedes/operator.sock"),
+        inbox,
     )

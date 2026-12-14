@@ -1,5 +1,6 @@
 """Independent expectations for every public action, including upstream verbs and paths."""
 
+import hashlib
 import json
 from urllib.parse import parse_qs
 
@@ -246,6 +247,14 @@ case(
     ("POST transfer/setUploadLimit", None),
 )
 
+GUID = "00000000-1111-4222-aa33-bbbbbbbbbbbb"
+case("sabnzbd_inbox", {})
+case(
+    "sabnzbd_add",
+    {"filename": "example.nzb", "sha256": hashlib.sha256(b"sample").hexdigest()},
+    ("POST addfile", {"status": True, "nzo_ids": [GUID]}),
+)
+case("sabnzbd_job", {"operation": "delete", "job_id": GUID}, ("POST queue", {"status": True}))
 case("sabnzbd_queue", {}, ("GET queue", {"queue": {"paused": False, "slots": [{"nzo_id": JOB}]}}))
 case(
     "sabnzbd_history",
@@ -301,7 +310,16 @@ async def test_actions(all_tools, name, args, calls):
             assert req.headers["Authorization"] == "Bearer " + key
         else:
             assert req.headers["X-Plex-Token" if service == "plex" else "X-Api-Key"] == key
+    if name == "sabnzbd_inbox":
+        assert result["items"][0]["filename"] == "example.nzb"
+        return
     last = requests[-1]
+    if name == "sabnzbd_add":
+        assert last.url.params["priority"] == "-2"
+        assert b'filename="example.nzb"' in last.content and b"sample" in last.content
+        assert result["nzo_ids"] == [GUID]
+    if name == "sabnzbd_job":
+        assert last.url.params["value"] == args["job_id"]
     if name in ("sonarr_remove", "radarr_remove"):
         assert last.url.params["deleteFiles"] == "false"
     if name == "qbittorrent_delete":
@@ -324,7 +342,11 @@ async def test_actions(all_tools, name, args, calls):
 
 async def test_every_tool_has_a_contract(all_tools):
     catalog, _, _ = all_tools
-    assert set(catalog.actions) == {c[0] for c in CASES} | {"stack_find", "stack_queues"}
+    assert set(catalog.actions) == {c[0] for c in CASES} | {
+        "stack_find",
+        "stack_queues",
+        "stack_status",
+    }
 
 
 async def test_stack(all_tools):
@@ -367,3 +389,37 @@ async def test_no_ops(all_tools, name, args):
     with pytest.raises(Problem):
         await catalog.execute(action, action.parse(args))
     assert not requests
+
+
+async def test_status_honors_allowlist():
+    from conftest import env_for
+
+    from arrchimedes.config import load
+    from arrchimedes.services import build
+
+    def upstream(req):
+        match req.url.host:
+            case "plex.invalid":
+                return response("plex", {"Directory": [{"key": "1", "title": "Private"}]})
+            case "seerr.invalid":
+                return httpx2.Response(403)
+            case "sabnzbd.invalid":
+                return response("sabnzbd", {"version": "4", "categories": ["internal"]})
+            case "bazarr.invalid":
+                return response("bazarr", {})
+        raise AssertionError("Unlisted integration")
+
+    env = env_for("sonarr", "seerr", "plex", "sabnzbd", "bazarr")
+    env["ARRCHIMEDES_TOOLS"] = (
+        "stack_status,seerr_request_counts,plex_libraries,sabnzbd_info,bazarr_status"
+    )
+    catalog = build(load(env), httpx2.MockTransport(upstream))
+    try:
+        assert await Gate(catalog).call("stack_status", {}) == {
+            "plex_libraries": {"sections": 1},
+            "seerr_request_counts": {"error": "seerr: HTTP 403"},
+            "sabnzbd_info": {"version": "4"},
+            "bazarr_status": {"error": "Unexpected upstream response"},
+        }
+    finally:
+        await catalog.close()
