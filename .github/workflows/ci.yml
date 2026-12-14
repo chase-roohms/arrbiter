@@ -39,7 +39,7 @@ jobs:
       - run: uv run --locked ruff check . && uv run --locked ruff format --check .
       - run: uv run --locked pytest --cov=arrbiter --cov-report=term-missing
       - run: uv run --locked python scripts/catalog.py && git diff --exit-code docs/tools.md
-      - run: docker compose --env-file .env.example config --no-env-resolution --quiet
+      - run: ARRBITER_ENV_FILE=.env.example docker compose --env-file .env.example config --quiet
 
   drift:
     name: Live contracts · ${{ matrix.group }}

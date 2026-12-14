@@ -4,7 +4,7 @@ services:
     restart: unless-stopped
     init: true
     env_file:
-      - .env
+      - ${ARRBITER_ENV_FILE:-.env}
     ports:
       - "${ARRBITER_BIND:-127.0.0.1}:${ARRBITER_PORT:-8000}:8000"
     read_only: true

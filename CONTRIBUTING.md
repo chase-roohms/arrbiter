@@ -8,7 +8,7 @@ uv run ruff check .
 uv run ruff format --check .
 uv run pytest --cov=arrbiter --cov-report=term-missing
 uv run python scripts/catalog.py
-docker compose --env-file .env.example config --no-env-resolution --quiet
+ARRBITER_ENV_FILE=.env.example docker compose --env-file .env.example config --quiet
 docker build -t arrbiter:test .
 python3 scripts/smoke.py arrbiter:test
 python3 scripts/drift.py --jobs 2
