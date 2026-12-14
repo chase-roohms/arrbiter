@@ -17,7 +17,7 @@ from .services import build
 def operator(command, rid):
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
         client.settimeout(370)
-        client.connect(os.getenv("ARRBITER_SOCKET", "/tmp/arrbiter/operator.sock"))
+        client.connect(os.getenv("ARRCHIMEDES_SOCKET", "/tmp/arrchimedes/operator.sock"))
         client.sendall(f"{command} {rid}\n".encode())
         result = json.loads(client.makefile("rb").readline())
         print(json.dumps(result, indent=2, ensure_ascii=True))
@@ -26,7 +26,7 @@ def operator(command, rid):
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="arrbiter")
+    parser = argparse.ArgumentParser(prog="arrchimedes")
     parser.add_argument(
         "command",
         nargs="?",

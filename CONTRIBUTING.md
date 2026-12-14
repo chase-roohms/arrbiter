@@ -6,11 +6,11 @@ Install uv and Docker with Buildx and Compose. Run the same checks as CI from th
 uv sync --locked
 uv run ruff check .
 uv run ruff format --check .
-uv run pytest --cov=arrbiter --cov-report=term-missing
+uv run pytest --cov=arrchimedes --cov-report=term-missing
 uv run python scripts/catalog.py
-ARRBITER_ENV_FILE=.env.example docker compose --env-file .env.example config --quiet
-docker build -t arrbiter:test .
-python3 scripts/smoke.py arrbiter:test
+ARRCHIMEDES_ENV_FILE=.env.example docker compose --env-file .env.example config --quiet
+docker build -t arrchimedes:test .
+python3 scripts/smoke.py arrchimedes:test
 python3 scripts/drift.py --jobs 2
 ```
 

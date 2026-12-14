@@ -58,9 +58,9 @@ class Gate:
             "arguments": json.loads(p.payload),
             "expires_in_seconds": round(p.expires - time.monotonic()),
             "approval": self.policy,
-            "next": f"Operator: run arrbiter approve {rid} inside the container"
+            "next": f"Operator: run arrchimedes approve {rid} inside the container"
             if self.policy == "operator"
-            else "Show the entire proposal and obtain explicit user approval before calling arrbiter_confirm.",
+            else "Show the entire proposal and obtain explicit user approval before calling arrchimedes_confirm.",
         }
 
     async def decide(self, rid, approve):
@@ -87,11 +87,11 @@ class Gate:
             if set(inputs) != {"request_id"} or not isinstance(rid, str):
                 raise Problem("Supply only request_id")
             self.expire()
-            if name == "arrbiter_status":
+            if name == "arrchimedes_status":
                 if rid in self.completed:
                     return {"request_id": rid, "state": self.completed[rid][1]}
                 return self.preview(rid)
-            return await self.decide(rid, name == "arrbiter_confirm")
+            return await self.decide(rid, name == "arrchimedes_confirm")
         action = self.catalog.actions.get(name)
         if not action:
             raise Problem("Tool unavailable")
@@ -103,11 +103,11 @@ class Gate:
     def controls(self):
         if not self.enabled:
             return {}
-        ops = {"arrbiter_status": "Inspect a proposed write or check its outcome."}
+        ops = {"arrchimedes_status": "Inspect a proposed write or check its outcome."}
         if self.policy == "client":
             ops.update(
-                arrbiter_confirm="Execute a proposal only after the user confirms the exact arguments.",
-                arrbiter_cancel="Discard a pending proposal.",
+                arrchimedes_confirm="Execute a proposal only after the user confirms the exact arguments.",
+                arrchimedes_cancel="Discard a pending proposal.",
             )
         return ops
 

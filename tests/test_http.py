@@ -9,13 +9,13 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from starlette.testclient import TestClient
 
-from arrbiter import cli
-from arrbiter.config import load
-from arrbiter.server import http_app
+from arrchimedes import cli
+from arrchimedes.config import load
+from arrchimedes.server import http_app
 
 ENV = env_for("sonarr")
 AUTH = {
-    "Authorization": "Bearer " + ENV["ARRBITER_TOKEN"],
+    "Authorization": "Bearer " + ENV["ARRCHIMEDES_TOKEN"],
     "Accept": "application/json, text/event-stream",
 }
 
@@ -42,7 +42,7 @@ def test_bearer(method):
         for value in ("", "Basic user", "Bearer bad"):
             r = client.request(method, "/mcp", headers={"Authorization": value})
             assert r.status_code == 401 and "Bearer" in r.headers["www-authenticate"]
-        assert client.request(method, "/mcp?token=" + ENV["ARRBITER_TOKEN"]).status_code == 401
+        assert client.request(method, "/mcp?token=" + ENV["ARRCHIMEDES_TOKEN"]).status_code == 401
 
 
 def test_boundaries():
@@ -66,7 +66,7 @@ def test_mcp_protocol():
             capabilities={},
             clientInfo={"name": "test", "version": "1"},
         )
-        assert init["serverInfo"]["name"] == "arrbiter"
+        assert init["serverInfo"]["name"] == "arrchimedes"
         tools = rpc(client)["tools"]
         assert all(t["annotations"]["readOnlyHint"] for t in tools)
         assert all(t["inputSchema"]["additionalProperties"] is False for t in tools)
@@ -86,15 +86,15 @@ def test_confirmation_over_http():
         return httpx2.Response(200, json={"label": "test", "id": 3})
 
     with session(
-        {**ENV, "ARRBITER_WRITES": "sonarr", "ARRBITER_APPROVAL": "client"}, upstream
+        {**ENV, "ARRCHIMEDES_WRITES": "sonarr", "ARRCHIMEDES_APPROVAL": "client"}, upstream
     ) as client:
         props = rpc(client, "tools/call", name="sonarr_create_tag", arguments={"label": "test"})
         data = json.loads(props["content"][0]["text"])
         assert data["state"] == "pending" and not calls
         inputs = {"request_id": data["request_id"]}
-        outcome = rpc(client, "tools/call", name="arrbiter_confirm", arguments=inputs)
+        outcome = rpc(client, "tools/call", name="arrchimedes_confirm", arguments=inputs)
         assert not outcome["isError"] and len(calls) == 1
-        assert rpc(client, "tools/call", name="arrbiter_confirm", arguments=inputs)["isError"]
+        assert rpc(client, "tools/call", name="arrchimedes_confirm", arguments=inputs)["isError"]
         assert len(calls) == 1
 
 
@@ -109,7 +109,7 @@ def test_no_upstream_secrets_in_errors():
 
 async def test_stdio():
     params = StdioServerParameters(
-        command=sys.executable, args=["-m", "arrbiter.cli", "stdio"], env=env_for("plex")
+        command=sys.executable, args=["-m", "arrchimedes.cli", "stdio"], env=env_for("plex")
     )
     async with stdio_client(params) as (rd, wr), ClientSession(rd, wr) as s:
         await s.initialize()
@@ -118,19 +118,19 @@ async def test_stdio():
 
 
 def test_cli(monkeypatch, capsys):
-    monkeypatch.setattr(sys, "argv", ["arrbiter", "tools"])
+    monkeypatch.setattr(sys, "argv", ["arrchimedes", "tools"])
     monkeypatch.setattr(os, "environ", env_for("seerr"))
     cli.main()
     assert "seerr_requests read" in capsys.readouterr().out
     for command in (["serve"], ["approve", "bad"]):
-        monkeypatch.setattr(sys, "argv", ["arrbiter", *command])
+        monkeypatch.setattr(sys, "argv", ["arrchimedes", *command])
         monkeypatch.setattr(os, "environ", {})
         with pytest.raises(SystemExit):
             cli.main()
 
 
 def test_cli_serve(monkeypatch):
-    monkeypatch.setattr(sys, "argv", ["arrbiter", "serve", "--port", "8080"])
+    monkeypatch.setattr(sys, "argv", ["arrchimedes", "serve", "--port", "8080"])
     monkeypatch.setattr(os, "environ", env_for("sonarr"))
     seen = []
     monkeypatch.setattr(cli.uvicorn, "run", lambda app, **kw: seen.append(kw))
@@ -156,7 +156,7 @@ async def test_official_streamable_http_client(mode):
             read_timeout_seconds=5,
         ) as client,
     ):
-        assert client.server_info.name == "arrbiter"
+        assert client.server_info.name == "arrchimedes"
         assert client.protocol_version == ("2025-11-25" if mode == "legacy" else "2026-07-28")
         assert any(t.name == "sonarr_tags" for t in (await client.list_tools()).tools)
         result = await client.call_tool("sonarr_tags", {})

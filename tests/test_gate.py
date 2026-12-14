@@ -8,11 +8,11 @@ import httpx2
 import pytest
 from conftest import env_for
 
-from arrbiter import cli
-from arrbiter.approval import Gate
-from arrbiter.client import Problem
-from arrbiter.config import load
-from arrbiter.services import build
+from arrchimedes import cli
+from arrchimedes.approval import Gate
+from arrchimedes.client import Problem
+from arrchimedes.config import load
+from arrchimedes.services import build
 
 
 @pytest.fixture
@@ -22,7 +22,7 @@ async def gate(tmp_path, monkeypatch):
     def mock(request):
         return httpx2.Response(200, json={"label": "ok", "id": 4})
 
-    env = {**env_for("sonarr"), "ARRBITER_WRITES": "sonarr", "ARRBITER_SOCKET": "s"}
+    env = {**env_for("sonarr"), "ARRCHIMEDES_WRITES": "sonarr", "ARRCHIMEDES_SOCKET": "s"}
     catalog = build(load(env), httpx2.MockTransport(mock))
     yield Gate(catalog)
     await catalog.close()
@@ -39,23 +39,23 @@ async def test_replay_and_immutable_preview(gate):
     assert (await stage(gate))["request_id"] == rid
     assert gate.preview(rid)["arguments"] == {"label": "ok"}
     with pytest.raises(Problem, match="unavailable"):
-        await gate.call("arrbiter_confirm", {"request_id": rid})
+        await gate.call("arrchimedes_confirm", {"request_id": rid})
     results = await asyncio.gather(
         gate.decide(rid, True), gate.decide(rid, True), return_exceptions=True
     )
     assert results[0]["state"] == "submitted" and isinstance(results[1], Problem)
-    assert (await gate.call("arrbiter_status", {"request_id": rid}))["state"] == "submitted"
+    assert (await gate.call("arrchimedes_status", {"request_id": rid}))["state"] == "submitted"
 
 
 async def test_client_confirmation(gate):
     gate.policy = "client"
     rid = (await stage(gate))["request_id"]
     with pytest.raises(Problem, match="Supply only"):
-        await gate.call("arrbiter_confirm", {"request_id": rid, "overrides": {"label": "no"}})
-    assert (await gate.call("arrbiter_status", {"request_id": rid}))["state"] == "pending"
-    assert (await gate.call("arrbiter_cancel", {"request_id": rid}))["state"] == "rejected"
+        await gate.call("arrchimedes_confirm", {"request_id": rid, "overrides": {"label": "no"}})
+    assert (await gate.call("arrchimedes_status", {"request_id": rid}))["state"] == "pending"
+    assert (await gate.call("arrchimedes_cancel", {"request_id": rid}))["state"] == "rejected"
     rid = (await stage(gate))["request_id"]
-    assert (await gate.call("arrbiter_confirm", {"request_id": rid}))["result"]["id"] == 4
+    assert (await gate.call("arrchimedes_confirm", {"request_id": rid}))["result"]["id"] == 4
 
 
 async def test_expired_and_capacity(gate):
@@ -76,7 +76,9 @@ async def test_no_retry_on_ambiguous_error(all_tools):
     responses.append(httpx2.Response(502, text="bad"))
     with pytest.raises(Problem, match="HTTP 502"):
         await gate.decide(rid, True)
-    assert (await gate.call("arrbiter_status", {"request_id": rid}))["state"] == "outcome unknown"
+    assert (await gate.call("arrchimedes_status", {"request_id": rid}))[
+        "state"
+    ] == "outcome unknown"
     with pytest.raises(Problem):
         await gate.decide(rid, True)
     assert len(requests) == 1
@@ -84,13 +86,13 @@ async def test_no_retry_on_ambiguous_error(all_tools):
 
 async def test_cli_socket(gate, monkeypatch, capsys):
     path = Path(gate.catalog.settings.socket)
-    monkeypatch.setenv("ARRBITER_SOCKET", str(path))
+    monkeypatch.setenv("ARRCHIMEDES_SOCKET", str(path))
     async with gate.listen():
         assert (await asyncio.to_thread(path.stat)).st_mode & 0o777 == 0o600
         rid = (await stage(gate))["request_id"]
         await asyncio.to_thread(cli.operator, "pending", "-")
         assert json.loads(capsys.readouterr().out)[0]["request_id"] == rid
-        monkeypatch.setattr(sys, "argv", ["arrbiter", "approve", rid])
+        monkeypatch.setattr(sys, "argv", ["arrchimedes", "approve", rid])
         monkeypatch.setattr("builtins.input", lambda prompt: "approve")
         await asyncio.to_thread(cli.main)
         assert "submitted" in capsys.readouterr().out

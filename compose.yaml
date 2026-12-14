@@ -1,12 +1,12 @@
 services:
-  arrbiter:
-    image: ${ARRBITER_IMAGE:-ghcr.io/chase-roohms/arrbiter:latest}
+  arrchimedes:
+    image: ${ARRCHIMEDES_IMAGE:-ghcr.io/chase-roohms/arrchimedes:latest}
     restart: unless-stopped
     init: true
     env_file:
-      - ${ARRBITER_ENV_FILE:-.env}
+      - ${ARRCHIMEDES_ENV_FILE:-.env}
     ports:
-      - "${ARRBITER_BIND:-127.0.0.1}:${ARRBITER_PORT:-8000}:8000"
+      - "${ARRCHIMEDES_BIND:-127.0.0.1}:${ARRCHIMEDES_PORT:-8000}:8000"
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777

@@ -13,7 +13,7 @@ COPY README.md LICENSE ./
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-dev --no-editable
 
 FROM base
-LABEL org.opencontainers.image.source="https://github.com/chase-roohms/arrbiter" \
+LABEL org.opencontainers.image.source="https://github.com/chase-roohms/arrchimedes" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.description="Modular media automation MCP server"
 COPY --from=builder /app/.venv /app/.venv
@@ -21,5 +21,5 @@ USER 10001:10001
 EXPOSE 8000
 HEALTHCHECK --interval=30s --start-period=10s --timeout=5s --retries=3 \
   CMD ["python","-c","import urllib.request as u;u.urlopen('http://127.0.0.1:8000/healthz',timeout=3)"]
-ENTRYPOINT ["arrbiter"]
+ENTRYPOINT ["arrchimedes"]
 CMD ["serve","--host","0.0.0.0"]

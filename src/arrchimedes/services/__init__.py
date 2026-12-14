@@ -18,5 +18,5 @@ def build(settings, transport=None):
             }[name](catalog)
     stack.register(catalog)
     if not catalog.actions or settings.allowed - catalog.actions.keys():
-        raise ValueError("ARRBITER_TOOLS must name available tools")
+        raise ValueError("ARRCHIMEDES_TOOLS must name available tools")
     return catalog

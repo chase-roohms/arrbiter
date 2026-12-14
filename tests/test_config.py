@@ -1,10 +1,10 @@
 import pytest
 from conftest import env_for
 
-from arrbiter.approval import Gate
-from arrbiter.config import SERVICES, load
-from arrbiter.server import definitions
-from arrbiter.services import build
+from arrchimedes.approval import Gate
+from arrchimedes.config import SERVICES, load
+from arrchimedes.server import definitions
+from arrchimedes.services import build
 
 
 @pytest.mark.parametrize("service", SERVICES)
@@ -15,12 +15,12 @@ async def test_activation(service):
     assert all(t.annotations.read_only_hint for t in definitions(Gate(single)))
     assert not any(x.write for x in single.actions.values())
     await single.close()
-    env["ARRBITER_WRITES"] = service
+    env["ARRCHIMEDES_WRITES"] = service
     writable = build(load(env))
     assert any(x.write for x in writable.actions.values())
     assert all(x.tool.annotations.read_only_hint is not x.write for x in writable.actions.values())
     await writable.close()
-    del env["ARRBITER_WRITES"]
+    del env["ARRCHIMEDES_WRITES"]
     del env["PLEX_TOKEN" if service == "plex" else service.upper() + "_API_KEY"]
     with pytest.raises(ValueError, match="at least one"):
         load(env)
@@ -29,9 +29,9 @@ async def test_activation(service):
 @pytest.mark.parametrize(
     "key,value",
     [
-        ("ARRBITER_TOKEN", "tiny"),
-        ("ARRBITER_TOKEN", " " * 40),
-        ("ARRBITER_TOKEN", "☃" * 33),
+        ("ARRCHIMEDES_TOKEN", "tiny"),
+        ("ARRCHIMEDES_TOKEN", " " * 40),
+        ("ARRCHIMEDES_TOKEN", "☃" * 33),
         ("SONARR_URL", "not-a-url"),
         ("SONARR_URL", "file:///etc/passwd"),
         ("SONARR_URL", "https://user:pass@example.org"),
@@ -39,12 +39,12 @@ async def test_activation(service):
         ("SONARR_API_KEY", "x\nb"),
         ("SONARR_API_KEY_FILE", "any"),
         ("SONARR_API_KEY", "a" * 35),
-        ("ARRBITER_TIMEOUT", "0"),
-        ("ARRBITER_TTL", "NaN"),
-        ("ARRBITER_HOSTS", "*"),
-        ("ARRBITER_WRITES", "all"),
-        ("ARRBITER_WRITES", "radarr"),
-        ("ARRBITER_APPROVAL", "off"),
+        ("ARRCHIMEDES_TIMEOUT", "0"),
+        ("ARRCHIMEDES_TTL", "NaN"),
+        ("ARRCHIMEDES_HOSTS", "*"),
+        ("ARRCHIMEDES_WRITES", "all"),
+        ("ARRCHIMEDES_WRITES", "radarr"),
+        ("ARRCHIMEDES_APPROVAL", "off"),
     ],
 )
 def test_bad_config(key, value):
@@ -70,7 +70,7 @@ async def test_allowlist_and_incomplete():
         **env_for("sonarr", "radarr"),
         "SEERR_URL": "http://seerr",
         "PLEX_TOKEN": "abc",
-        "ARRBITER_TOOLS": "sonarr_tags, radarr_queue",
+        "ARRCHIMEDES_TOOLS": "sonarr_tags, radarr_queue",
     }
     settings = load(env)
     assert set(settings.endpoints) == {"sonarr", "radarr"}
@@ -78,4 +78,4 @@ async def test_allowlist_and_incomplete():
     assert set(catalog.actions) == {"sonarr_tags", "radarr_queue"}
     await catalog.close()
     with pytest.raises(ValueError, match="available tools"):
-        build(load({**env, "ARRBITER_TOOLS": "sonarr_add"}))
+        build(load({**env, "ARRCHIMEDES_TOOLS": "sonarr_add"}))

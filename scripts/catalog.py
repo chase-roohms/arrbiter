@@ -3,10 +3,10 @@
 import asyncio
 from pathlib import Path
 
-from arrbiter.approval import Gate
-from arrbiter.config import SERVICES, Endpoint, Settings
-from arrbiter.server import definitions
-from arrbiter.services import build
+from arrchimedes.approval import Gate
+from arrchimedes.config import SERVICES, Endpoint, Settings
+from arrchimedes.server import definitions
+from arrchimedes.services import build
 
 
 async def render():
@@ -21,7 +21,7 @@ async def render():
         "",
     ]
     tools = definitions(Gate(catalog))
-    for name in (*SERVICES, "stack", "arrbiter"):
+    for name in (*SERVICES, "stack", "arrchimedes"):
         group = [t for t in tools if t.name.startswith(name + "_")]
         lines.extend(
             [

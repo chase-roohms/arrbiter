@@ -6,9 +6,9 @@ from urllib.parse import parse_qs
 import httpx2
 import pytest
 
-from arrbiter.approval import Gate
-from arrbiter.client import Problem
-from arrbiter.config import SERVICES
+from arrchimedes.approval import Gate
+from arrchimedes.client import Problem
+from arrchimedes.config import SERVICES
 
 TITLE = {
     "id": 1,

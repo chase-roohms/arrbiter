@@ -1,5 +1,5 @@
 [project]
-name = "arrbiter"
+name = "arrchimedes"
 version = "0.1.0"
 description = "A modular, approval-aware media stack MCP server"
 license = "MIT"
@@ -12,7 +12,7 @@ dependencies = [
     "pydantic>=2.11,<3",
 ]
 [project.scripts]
-arrbiter = "arrbiter.cli:main"
+arrchimedes = "arrchimedes.cli:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -35,7 +35,7 @@ testpaths = ["tests"]
 timeout = 25
 [tool.coverage.run]
 branch = true
-source = ["arrbiter"]
+source = ["arrchimedes"]
 [tool.coverage.report]
 show_missing = true
 fail_under = 90

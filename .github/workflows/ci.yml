@@ -37,9 +37,9 @@ jobs:
           cache-suffix: ${{ matrix.python }}
       - run: uv sync --locked
       - run: uv run --locked ruff check . && uv run --locked ruff format --check .
-      - run: uv run --locked pytest --cov=arrbiter --cov-report=term-missing
+      - run: uv run --locked pytest --cov=arrchimedes --cov-report=term-missing
       - run: uv run --locked python scripts/catalog.py && git diff --exit-code docs/tools.md
-      - run: ARRBITER_ENV_FILE=.env.example docker compose --env-file .env.example config --quiet
+      - run: ARRCHIMEDES_ENV_FILE=.env.example docker compose --env-file .env.example config --quiet
 
   drift:
     name: Live contracts · ${{ matrix.group }}
@@ -59,8 +59,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: docker build -t arrbiter:test .
-      - run: python3 scripts/smoke.py arrbiter:test
+      - run: docker build -t arrchimedes:test .
+      - run: python3 scripts/smoke.py arrchimedes:test
       - name: Restore previous fixture layers
         id: restore
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

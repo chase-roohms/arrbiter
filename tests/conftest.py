@@ -1,12 +1,12 @@
 import httpx2
 import pytest
 
-from arrbiter.config import SERVICES, load
-from arrbiter.services import build
+from arrchimedes.config import SERVICES, load
+from arrchimedes.services import build
 
 
 def env_for(*names):
-    env = {"ARRBITER_TOKEN": "a" * 35}
+    env = {"ARRCHIMEDES_TOKEN": "a" * 35}
     for name in names:
         env[name.upper() + "_URL"] = f"https://{name}.invalid/prefix/"
         env["PLEX_TOKEN" if name == "plex" else name.upper() + "_API_KEY"] = name + "-key"
@@ -27,7 +27,7 @@ async def all_tools(env):
         requests.append(request)
         return responses.pop(0)
 
-    env["ARRBITER_WRITES"] = ",".join(SERVICES)
+    env["ARRCHIMEDES_WRITES"] = ",".join(SERVICES)
     catalog = build(load(env), httpx2.MockTransport(upstream))
     yield catalog, requests, responses
     await catalog.close()

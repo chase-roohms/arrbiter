@@ -4,13 +4,15 @@ import asyncio
 import json
 import sys
 
-from arrbiter.approval import Gate
-from arrbiter.config import load
-from arrbiter.services import build
+from arrchimedes.approval import Gate
+from arrchimedes.config import load
+from arrchimedes.services import build
 
 
 async def probe(name, env):
-    catalog = build(load({**env, "ARRBITER_WRITES": name, "ARRBITER_TIMEOUT": "65"}, http=False))
+    catalog = build(
+        load({**env, "ARRCHIMEDES_WRITES": name, "ARRCHIMEDES_TIMEOUT": "65"}, http=False)
+    )
     gate = Gate(catalog)
 
     async def call(action, **params):
@@ -35,8 +37,8 @@ async def probe(name, env):
                 assert (await call("options"))["profiles"]
                 if name == "sonarr":
                     assert "total" in await call("missing")
-            tag = await call("create_tag", label="arrbiter-test")
-            assert tag["label"] == "arrbiter-test" and tag in await call("tags")
+            tag = await call("create_tag", label="arrchimedes-test")
+            assert tag["label"] == "arrchimedes-test" and tag in await call("tags")
             await call("delete_tag", tag_id=tag["id"])
             assert tag not in await call("tags")
         elif name == "seerr":

@@ -161,10 +161,10 @@ Write tools return proposals. Operator mode exposes only the status control. Cli
 | `stack_find` | Read | `query` | Find a title across configured libraries, Plex and Seerr (may query TMDB). Returns up to five candidates per source. Match year and IDs before acting. |
 | `stack_queues` | Read | — | Compare import and download progress across connected managers and download clients. Returns five jobs per source. |
 
-## arrbiter
+## arrchimedes
 
 | Tool | Access | Arguments | Purpose |
 | --- | --- | --- | --- |
-| `arrbiter_cancel` | Write | `request_id` | Discard a pending proposal. |
-| `arrbiter_confirm` | Write | `request_id` | Execute a proposal only after the user confirms the exact arguments. |
-| `arrbiter_status` | Read | `request_id` | Inspect a proposed write or check its outcome. |
+| `arrchimedes_cancel` | Write | `request_id` | Discard a pending proposal. |
+| `arrchimedes_confirm` | Write | `request_id` | Execute a proposal only after the user confirms the exact arguments. |
+| `arrchimedes_status` | Read | `request_id` | Inspect a proposed write or check its outcome. |

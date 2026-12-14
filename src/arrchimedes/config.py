@@ -36,7 +36,7 @@ class Settings:
     allowed: frozenset[str] = frozenset()
     timeout: int = 20
     ttl: int = 300
-    socket: str = "/tmp/arrbiter/operator.sock"
+    socket: str = "/tmp/arrchimedes/operator.sock"
 
 
 def load(env=None, *, http=True):
@@ -65,9 +65,9 @@ def load(env=None, *, http=True):
             raise ValueError(f"{name} must be between {low} and {high}")
         return int(value)
 
-    token = secret("ARRBITER_TOKEN")
+    token = secret("ARRCHIMEDES_TOKEN")
     if http and (len(token) < 32 or not token.isascii() or any(c.isspace() for c in token)):
-        raise ValueError("ARRBITER_TOKEN must be at least 32 non-space ASCII characters")
+        raise ValueError("ARRCHIMEDES_TOKEN must be at least 32 non-space ASCII characters")
     endpoints = {}
     for name, api in SERVICES.items():
         prefix = name.upper()
@@ -95,27 +95,27 @@ def load(env=None, *, http=True):
                 f"Invalid {prefix}_URL. Use an HTTP(S) base URL without credentials, query or fragment"
             )
         if token and token in (key, password):
-            raise ValueError("Use a dedicated ARRBITER_TOKEN")
+            raise ValueError("Use a dedicated ARRCHIMEDES_TOKEN")
         endpoints[name] = Endpoint((raw + "/" + api).rstrip("/"), key, user, password)
     if not endpoints:
         raise ValueError("Configure at least one service URL and its credentials")
-    writes = csv("ARRBITER_WRITES")
+    writes = csv("ARRCHIMEDES_WRITES")
     if writes - endpoints.keys():
-        raise ValueError("ARRBITER_WRITES must list only configured services")
-    approval = env.get("ARRBITER_APPROVAL", "operator")
+        raise ValueError("ARRCHIMEDES_WRITES must list only configured services")
+    approval = env.get("ARRCHIMEDES_APPROVAL", "operator")
     if approval not in ("operator", "client"):
-        raise ValueError("ARRBITER_APPROVAL must be operator or client")
-    hosts = csv("ARRBITER_HOSTS", "localhost,127.0.0.1,[::1]")
+        raise ValueError("ARRCHIMEDES_APPROVAL must be operator or client")
+    hosts = csv("ARRCHIMEDES_HOSTS", "localhost,127.0.0.1,[::1]")
     if not hosts or "*" in "".join(hosts):
-        raise ValueError("ARRBITER_HOSTS must contain explicit hostnames")
+        raise ValueError("ARRCHIMEDES_HOSTS must contain explicit hostnames")
     return Settings(
         endpoints,
         writes,
         token,
         approval,
         tuple(sorted(hosts)),
-        csv("ARRBITER_TOOLS"),
-        number("ARRBITER_TIMEOUT", 20, 1, 120),
-        number("ARRBITER_TTL", 300, 30, 900),
-        env.get("ARRBITER_SOCKET", "/tmp/arrbiter/operator.sock"),
+        csv("ARRCHIMEDES_TOOLS"),
+        number("ARRCHIMEDES_TIMEOUT", 20, 1, 120),
+        number("ARRCHIMEDES_TTL", 300, 30, 900),
+        env.get("ARRCHIMEDES_SOCKET", "/tmp/arrchimedes/operator.sock"),
     )

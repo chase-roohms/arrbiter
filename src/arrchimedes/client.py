@@ -23,8 +23,8 @@ class Client:
             headers.update(
                 {
                     "X-Plex-Token": endpoint.key,
-                    "X-Plex-Client-Identifier": "arrbiter",
-                    "X-Plex-Product": "Arrbiter",
+                    "X-Plex-Client-Identifier": "arrchimedes",
+                    "X-Plex-Product": "Arrchimedes",
                     "X-Plex-Version": "1",
                 }
             )

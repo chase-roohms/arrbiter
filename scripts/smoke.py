@@ -10,7 +10,7 @@ from urllib.request import ProxyHandler, Request, build_opener
 
 image = sys.argv[1]
 token = secrets.token_hex(32)
-name = "arrbiter-smoke-" + secrets.token_hex(6)
+name = "arrchimedes-smoke-" + secrets.token_hex(6)
 http = build_opener(ProxyHandler({}))
 
 
@@ -46,13 +46,13 @@ container = docker(
     "-p",
     "127.0.0.1::8000",
     "-e",
-    "ARRBITER_TOKEN=" + token,
+    "ARRCHIMEDES_TOKEN=" + token,
     "-e",
     "SONARR_URL=http://fixture.invalid",
     "-e",
     "SONARR_API_KEY=sample",
     "-e",
-    "ARRBITER_WRITES=sonarr",
+    "ARRCHIMEDES_WRITES=sonarr",
     image,
 )
 try:
@@ -82,16 +82,18 @@ try:
             },
             token,
         )["serverInfo"]["name"]
-        == "arrbiter"
+        == "arrchimedes"
     )
     names = {t["name"] for t in rpc(url, "tools/list", {}, token)["tools"]}
-    assert {"sonarr_library", "sonarr_create_tag", "arrbiter_status"} <= names
-    assert "arrbiter_confirm" not in names and "plex_libraries" not in names
+    assert {"sonarr_library", "sonarr_create_tag", "arrchimedes_status"} <= names
+    assert "arrchimedes_confirm" not in names and "plex_libraries" not in names
     proposal = rpc(
         url, "tools/call", {"name": "sonarr_create_tag", "arguments": {"label": "test"}}, token
     )
     rid = json.loads(proposal["content"][0]["text"])["request_id"]
-    assert json.loads(docker("exec", container, "arrbiter", "reject", rid))["state"] == "rejected"
+    assert (
+        json.loads(docker("exec", container, "arrchimedes", "reject", rid))["state"] == "rejected"
+    )
     assert docker("exec", container, "id", "-u") == "10001"
     print("Container, authentication, MCP discovery, proposal and operator rejection passed.")
 finally:

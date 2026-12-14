@@ -1,9 +1,9 @@
 import httpx2
 import pytest
 
-from arrbiter.client import Client, Problem
-from arrbiter.config import Endpoint
-from arrbiter.tools import clean
+from arrchimedes.client import Client, Problem
+from arrchimedes.config import Endpoint
+from arrchimedes.tools import clean
 
 
 @pytest.mark.parametrize("cookie", ["SID", "QBT_SID_8080"])

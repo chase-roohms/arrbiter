@@ -101,11 +101,11 @@ def check(name, candidate, cache):
         target = folder / (name + ".tar")
         marker = folder / (name + ".digest")
         if not target.exists() or not marker.exists() or marker.read_text() != ref:
-            tag = "arrbiter-cache/" + name + ":latest"
+            tag = "arrchimedes-cache/" + name + ":latest"
             docker("tag", ref, tag)
             docker("save", "-o", str(target), tag, timeout=300)
             marker.write_text(ref)
-    prefix = "arrbiter-fixture-" + secrets.token_hex(8)
+    prefix = "arrchimedes-fixture-" + secrets.token_hex(8)
     network = docker("network", "create", "--internal", prefix)
     container = None
     try:
@@ -177,7 +177,7 @@ def check(name, candidate, cache):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--image", default="arrbiter:test")
+    parser.add_argument("--image", default="arrchimedes:test")
     parser.add_argument("--cache", help="Optional directory for CI layer archives")
     parser.add_argument("--jobs", type=int, default=2)
     parser.add_argument("services", nargs="*")
