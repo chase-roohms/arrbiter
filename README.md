@@ -1,4 +1,4 @@
-# Arrchimedes
+# <img src="docs/assets/arrchimedes.png" width="36" height="36" align="absmiddle" alt=""> Arrchimedes
 
 [![CI](https://github.com/chase-roohms/arrchimedes/actions/workflows/ci.yml/badge.svg)](https://github.com/chase-roohms/arrchimedes/actions/workflows/ci.yml) [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [Container image](https://github.com/chase-roohms/arrchimedes/pkgs/container/arrchimedes) · [Tool reference](docs/tools.md) · [Testing and API drift](CONTRIBUTING.md)
 
